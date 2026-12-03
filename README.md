@@ -30,7 +30,7 @@
 
 ```text
 ├── bot.py                  # File khởi chạy chính & điều phối bot
-├── config.json             # Cấu hình MSV, mật khẩu, Bot Token, Chat ID
+├── config.json             # Cấu hình Cookie QLDT, Bot Token, Chat ID
 ├── commands/
 │   ├── diem.py             # Canh điểm mới & tính GPA
 │   ├── tkb.py              # Lấy & nhắc Thời khóa biểu tự động
@@ -63,20 +63,27 @@
 2. Mở link bot vừa tạo, bấm **Start** (bắt buộc để bot có quyền nhắn tin cho bạn).
 3. Tìm **`@userinfobot`** trên Telegram -> bấm **Start** để lấy dãy số `Id` (đây chính là **`chat_id`** của bạn).
 
-### Bước 3: Cấu hình `config.json`
-Mở file `config.json` ở thư mục gốc và điền thông tin của bạn:
+### Bước 3: Lấy Cookie & cấu hình `config.json`
+*(Do cổng QLDT sử dụng xác thực CAPTCHA khi đăng nhập, bot dùng cookie phiên đăng nhập từ trình duyệt thay cho tài khoản/mật khẩu).*
+
+1. Đăng nhập tại `https://qldt1.ute.udn.vn` trên trình duyệt (nên tick **Ghi nhớ tài khoản** để cookie giữ được lâu hơn).
+2. Mở **DevTools (`F12`)** -> tab **Network** -> bấm **F5** tải lại trang -> chọn một request tới `qldt1.ute.udn.vn`.
+3. Ở mục **Request Headers**, copy toàn bộ giá trị của dòng **`Cookie`**.
+4. Mở file `config.json` ở thư mục gốc và điền thông tin:
 
 ```json
 {
-  "msv": "MA_SINH_VIEN",
-  "password": "MAT_KHAU_QLDT",
+  "cookie": "CHUOI_COOKIE_QLDT_CUA_BAN",
   "bot_token": "TOKEN_CUA_BOTFATHER",
   "chat_id": "CHAT_ID_CUA_BAN"
 }
 ```
 
 > [!WARNING]
-> Tuyệt đối không chia sẻ hoặc push file `config.json` chứa mật khẩu thật và `bot_token` lên GitHub công khai!
+> Tuyệt đối không chia sẻ hoặc push file `config.json` chứa `cookie` thật và `bot_token` lên GitHub công khai!
+
+> [!NOTE]
+> Khi cookie hết hạn, bot sẽ báo lỗi trên màn hình console và thử lại mỗi 30 giây. Bạn chỉ cần đăng nhập lại trên trình duyệt, dán cookie mới vào `config.json` và lưu lại là bot sẽ tự chạy tiếp.
 
 ### Bước 4: Khởi chạy Bot
 Chạy trực tiếp bằng lệnh:

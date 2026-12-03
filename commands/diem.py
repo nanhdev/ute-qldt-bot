@@ -5,54 +5,29 @@ import random
 import re
 from datetime import datetime
 import requests
-QLDT_LOGIN_PAGE = "https://qldt1.ute.udn.vn/login"
-QLDT_LOGIN_API = "https://qldt1.ute.udn.vn/Account/Login"
 QLDT_GRADES_URL = "https://qldt1.ute.udn.vn/sinh-vien/ket-qua-hoc-tap"
 DATA_FILE = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "data",
     "diem.json",
 )
-def login_qldt(msv, password):
+def create_session_from_cookie(cookie_str: str) -> requests.Session:
     session = requests.Session()
     session.headers.update({
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         ),
-        "Referer": QLDT_LOGIN_PAGE,
+        "Referer": "https://qldt1.ute.udn.vn/",
     })
-    resp_get = session.get(QLDT_LOGIN_PAGE, timeout=15)
-    resp_get.raise_for_status()
-
-    match = re.search(
-        r'name="__RequestVerificationToken"[^>]*value="([^"]+)"',
-        resp_get.text,
-    )
-    if not match:
-        raise RuntimeError("Không tìm thấy __RequestVerificationToken trên trang login.")
-
-    payload = {
-        "ReturnUrl": "",
-        "LoaiTaiKhoan": "SinhVien",
-        "Email": msv,
-        "Password": password,
-        "__RequestVerificationToken": match.group(1),
-        "RememberMe": "false",
-    }
-
-    resp_post = session.post(
-        QLDT_LOGIN_API,
-        data=payload,
-        allow_redirects=False,
-        timeout=15,
-    )
-    location = resp_post.headers.get("Location", "")
-    has_auth_cookie = ".AspNetCore.Identity.Application" in session.cookies
-
-    if not (resp_post.status_code == 302 and "/sinh-vien" in location and has_auth_cookie):
-        raise RuntimeError("Login failed")
-
+    for item in cookie_str.split(";"):
+        item = item.strip()
+        if not item or "=" not in item:
+            continue
+        name, value = item.split("=", 1)
+        session.cookies.set(name.strip(), value.strip(), domain="qldt1.ute.udn.vn", path="/")
+    if not session.cookies:
+        raise RuntimeError("Failed to create session.")
     return session
 LETTER_TO_GPA4 = {
     "A": 4.0,
@@ -61,9 +36,27 @@ LETTER_TO_GPA4 = {
     "D": 1.0,
     "F": 0.0,
 }
+def extract_student_info(page_html: str) -> dict:
+    msv_m = re.search(r'id="MaSV"[^>]*value="([^"]*)"', page_html)
+    name_m = re.search(r'id="FullName"[^>]*value="([^"]*)"', page_html)
+    major_m = re.search(
+        r'(?:Ng&#xE0;nh:|Ngành:).*?<input[^>]*value="([^"]*)"',
+        page_html,
+        re.S,
+    )
+    return {
+        "msv": html.unescape(msv_m.group(1)).strip() if msv_m else "",
+        "name": html.unescape(name_m.group(1)).strip() if name_m else "",
+        "major": html.unescape(major_m.group(1)).strip() if major_m and major_m.group(1) else "",
+    }
+
+
 def lay_diem(session):
     resp = session.get(QLDT_GRADES_URL, timeout=15)
     resp.raise_for_status()
+    if "/login" in resp.url.lower():
+        raise RuntimeError("Cookie hết hạn" )
+    session.student_info = extract_student_info(resp.text)
 
     grades = {}
     rows = re.findall(r'<tr class="tenHP"[^>]*>(.*?)</tr>', resp.text, re.DOTALL)
@@ -217,8 +210,11 @@ def gui_tele(cfg, mon_moi, gpa_4, gpa_10, tong_tc):
 
 def check_diem(session, cfg):
     if session is None:
-        session = login_qldt(cfg["msv"], cfg["password"])
-        print("Login qldt.ute.udn.vn success")
+        cookie_str = cfg.get("cookie", "").strip()
+        if not cookie_str:
+            raise RuntimeError("Add cookie đi")
+        session = create_session_from_cookie(cookie_str)
+        now = datetime.now().strftime("%H:%M:%S")
 
     diem_moi = lay_diem(session)
     diem_cu = doc_diem()
@@ -249,7 +245,8 @@ def check_diem(session, cfg):
         gpa_4, gpa_10, tong_tc = tinh_gpa(diem_moi)
         gui_tele(cfg, mon_moi, gpa_4, gpa_10, tong_tc)
         luu_diem(diem_moi)
-        print(f"[+] Nhận điểm  {len(mon_moi)} môn ")
+        now = datetime.now().strftime("%H:%M:%S")
+        print(f"[{now}] [+] Phát hiện điểm mới: {len(mon_moi)} môn", flush=True)
     else:
         pass
 
